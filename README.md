@@ -1,137 +1,43 @@
-# F1TENTH-RL
+# Autonomous Racing with Reinforcement Learning
 
-A reinforcement learning framework for autonomous racing using the F1TENTH simulator. This project includes PPO and SAC training pipelines, multi-agent evaluation, and Pure Pursuit baselines.
+My BSc final-year project at King's College London (2025). I trained PPO and SAC agents to steer a race car in the [F1TENTH](https://f1tenth.org) simulator and compared them with Pure Pursuit, a classical path-following controller.
 
----
+![PPO agent driving two laps](docs/race.gif)
 
-## Setup Instructions
+## Result
 
-### 1. Install `pyenv` (if not already installed)
+The trained PPO agent drives two full laps with no crash. Its first lap is 0.04 s faster than Pure Pursuit on the same track:
 
-```bash
-brew update
-brew install pyenv
-```
+| Controller | Lap 1 | Two laps | Crash |
+|---|---|---|---|
+| PPO steering + Pure Pursuit speed | 20.17 s | 39.90 s | no |
+| Pure Pursuit only | 20.21 s | 39.97 s | no |
 
-### 2. Install and activate Python 3.8.12 using `pyenv`
-This project is tested with Python 3.8.12, but other versions of Python 3.8 or 3.9 should also work.
+Both cars are capped at 8 m/s. With the cap raised to 9 m/s, the PPO agent's lap drops to 18.5 s.
 
-```bash
-pyenv install 3.8.12
-pyenv local 3.8.12
-```
+## How it works
 
-> **Note:** If `python --version` does not show `3.8.12`, run:
-```bash
-pyenv init
-exec "$SHELL"
-```
+- **Split control.** The agent learns the steering. Pure Pursuit sets the speed.
+- **Custom Gym wrappers** turn the simulator state into a small observation: position, heading, speed and angle error to the racing line.
+- **Reward** = speed + progress along the track + staying alive + lap bonus − crash penalty − angle error − jerky steering. I trained versions with each term removed to see what each one does (`f1tenth_gym/algorithms/models/`).
+- **Stack:** Python, Stable-Baselines3 (PPO, SAC), Gym, F1TENTH simulator.
 
-### 3. Create and activate a virtual environment
+## Limits
 
-```bash
-python -m venv venv
-source venv/bin/activate
-```
+- One track only. The agent has not been tested on unseen tracks.
+- In head-to-head races against a Pure Pursuit car, the RL car crashed in most of the saved runs, and those scripts time laps with the wall clock, not simulator time. The table above uses simulator time from single-car runs.
 
----
+## Run it
 
-## Install Dependencies
-
-From the project root:
+Python 3.8. `gym==0.19.0` needs an old setuptools to install.
 
 ```bash
-cd f1tenth_gym
-pip install -e .
-```
-
-> This installs the simulator and custom wrappers defined in `setup.py`.
-
----
-
-## Directory Structure
-
-```
-F1TENTH-RL/
-│
-├── f1tenth_gym/
-│   ├── algorithms/               ← PPO, SAC training & eval scripts
-│   ├── wrappers/                 ← Custom Gym wrappers (PPO, SAC, multi-agent)
-│   └── f1tenth_racetracks/
-│       └── example/              ← Pure Pursuit baseline (waypoint_follow.py)
-```
-
----
-
-## Training and Evaluation
-
-### PPO
-
-```bash
-cd algorithms
-python train_ppo.py        # Train PPO
-python eval_ppo.py         # Evaluate PPO
-```
-
-### SAC
-
-```bash
-python train_sac.py        # Train SAC
-python eval_sac.py         # Evaluate SAC
-```
-
----
-
-## Multi-Agent Simulation
-
-Train outer-line multi-agent variants:
-
-```bash
-python train_outer_line.py PPO
-python train_outer_line.py SAC
-```
-
-Evaluate multi-agent scenarios:
-
-```bash
-python run_multi_agent.py --model-type PPO
-python run_multi_agent.py --model-type SAC
-```
-
----
-
-## Modifying Reward Constants
-
-In the training files (`train_ppo.py`, `train_sac.py`), modify these constants to tune behavior:
-
-```python
-MAX_SPEED = 8.0
-CRASH_PENALTY = -10.0
-ANGLE_PENALTY = -1.0
-ALIVE_BONUS = 1.0
-LAP_BONUS = 2.0
-DISTANCE_REWARD_COEF = 500
-STEERING_CONSISTENCY_COEF = -3.0
-```
-
-For **speed reward**, go to the wrapper file:
-- `wrappers/f110_wrapper_ppo.py`
-- `wrappers/f110_wrapper_sac.py`
-- `wrappers/multi_agent_wrapper.py`
-
-Find the line:
-```python
-speed_reward = 0.1 * self.obs['linear_vels_x'][0]
-```
-...and modify `0.1` as needed.
-
----
-
-## Pure Pursuit Baseline
-
-To run a Pure Pursuit vs Pure Pursuit simulation:
-
-```bash
-cd f1tenth_racetracks/example
-python waypoint_follow.py
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install "setuptools==65.5.0" "wheel==0.38.4"
+pip install --no-build-isolation -e f1tenth_gym
+cd f1tenth_gym/algorithms
+python eval_ppo.py                  # evaluate the trained PPO model
+python train_ppo.py                 # train PPO (train_sac.py for SAC)
+python run_multi_agent.py --model-type PPO   # head-to-head against Pure Pursuit
+python make_race_gif.py             # rebuild docs/race.gif and print lap times
 ```
